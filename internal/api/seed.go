@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"context"
@@ -10,8 +10,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Explicit command only. Re-running never resets passwords or overwrites stories.
-func (a *api) seed(ctx context.Context, pwA, pwB string) error {
+// Seed creates demo accounts without resetting passwords or overwriting stories.
+func (a *Server) Seed(ctx context.Context, pwA, pwB string) error {
 	if pwA == pwB || len(pwA) < 12 || len(pwB) < 12 || len(pwA) > 72 || len(pwB) > 72 {
 		return errors.New("invalid demo passwords")
 	}

@@ -1,14 +1,17 @@
-package main
+package api
 
 import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
+	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -39,7 +42,39 @@ func (s *session) rotate() bson.M {
 	return bson.M{"access_hash": digest(s.Access), "refresh_hash": digest(s.Refresh), "expires_at": s.Expires, "refresh_until": now.Add(30 * 24 * time.Hour)}
 }
 
-func (a *api) login(w http.ResponseWriter, r *http.Request) {
+func (a *Server) register(w http.ResponseWriter, r *http.Request) {
+	var input map[string]string
+	if json.Unmarshal(readBody(w, r), &input) != nil || len(input) != 2 {
+		fail(w, 400)
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(input["email"]))
+	pw := input["password"]
+	_, domain, _ := strings.Cut(email, "@")
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email || len(email) > 254 || !strings.Contains(domain, ".") ||
+		strings.TrimSpace(pw) == "" || utf8.RuneCountInString(pw) < 8 || len(pw) > 72 {
+		fail(w, 400)
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+	if err != nil {
+		fail(w, 503)
+		return
+	}
+	u := user{ID: bson.NewObjectID(), Email: email, Password: hash}
+	if _, err := a.users.InsertOne(r.Context(), u); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			reply(w, 409, map[string]string{"code": "email_taken"})
+		} else {
+			fail(w, 503)
+		}
+		return
+	}
+	a.startSession(w, r, u, http.StatusCreated)
+}
+
+func (a *Server) login(w http.ResponseWriter, r *http.Request) {
 	var input map[string]string
 	if json.Unmarshal(readBody(w, r), &input) != nil || len(input) != 2 || strings.TrimSpace(input["email"]) == "" || input["password"] == "" {
 		fail(w, 400)
@@ -56,6 +91,10 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401)
 		return
 	}
+	a.startSession(w, r, u, http.StatusOK)
+}
+
+func (a *Server) startSession(w http.ResponseWriter, r *http.Request, u user, status int) {
 	s := session{UserID: u.ID, Email: u.Email}
 	doc := s.rotate()
 	doc["user_id"], doc["email"] = u.ID, u.Email
@@ -63,10 +102,10 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503)
 		return
 	}
-	reply(w, 200, s)
+	reply(w, status, s)
 }
 
-func (a *api) refresh(w http.ResponseWriter, r *http.Request) {
+func (a *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	var input map[string]string
 	if json.Unmarshal(readBody(w, r), &input) != nil || len(input) != 1 || input["refresh_token"] == "" {
 		fail(w, 400)
@@ -92,7 +131,7 @@ func accessFilter(r *http.Request) bson.M {
 	return bson.M{"access_hash": digest(token), "expires_at": bson.M{"$gt": time.Now()}}
 }
 
-func (a *api) logout(w http.ResponseWriter, r *http.Request) {
+func (a *Server) logout(w http.ResponseWriter, r *http.Request) {
 	filter := accessFilter(r)
 	// A matching refresh credential can revoke even after access expires.
 	if r.ContentLength != 0 {

@@ -2,4 +2,7 @@
 !go.mod
 !go.sum
 !*.go
+!internal/
+!internal/**/*.go
 *_test.go
+**/*_test.go

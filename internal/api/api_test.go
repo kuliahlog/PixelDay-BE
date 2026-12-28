@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"context"
@@ -47,17 +47,17 @@ func TestHTTPWithMongo(t *testing.T) {
 	defer client.Disconnect(ctx)
 	db := client.Database("pixelday_test_" + bson.NewObjectID().Hex())
 	defer db.Drop(ctx)
-	api := newAPI(db)
+	api := New(db)
 	passA, passB := rand.Text(), rand.Text()
 	for range 2 {
-		if err := api.indexes(ctx); err != nil {
+		if err := api.EnsureIndexes(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if err := api.seed(ctx, passA, passB); err != nil {
+		if err := api.Seed(ctx, passA, passB); err != nil {
 			t.Fatal(err)
 		}
 	}
-	handler := api.routes()
+	handler := api.Handler()
 	call := func(method, path, token, body string, want int, tag ...string) map[string]any {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/"+path, strings.NewReader(body))
@@ -81,7 +81,11 @@ func TestHTTPWithMongo(t *testing.T) {
 			t.Fatal(err)
 		}
 		if want >= 400 {
-			if data.(map[string]any)["code"] != map[int]string{400: "invalid_input", 401: "unauthorized", 404: "not_found", 409: "date_conflict", 412: "entry_changed"}[want] {
+			code := map[int]string{400: "invalid_input", 401: "unauthorized", 404: "not_found", 409: "date_conflict", 412: "entry_changed"}[want]
+			if path == "auth/register" && want == 409 {
+				code = "email_taken"
+			}
+			if data.(map[string]any)["code"] != code {
 				t.Fatal("wrong error code")
 			}
 		}
@@ -100,6 +104,33 @@ func TestHTTPWithMongo(t *testing.T) {
 	old := a["access_token"].(string)
 	const entries = "journal-entries"
 	const year = entries + "?year=2026"
+	// Public registration creates an isolated session and never replaces credentials.
+	{
+		const path = "auth/register"
+		for _, body := range []string{
+			`{"email":"invalid","password":"` + passA + `"}`,
+			`{"email":"new@example.org","password":"1234567"}`,
+			`{"email":"new@example.org","password":"        "}`,
+			`{"email":"new@example.org","password":"` + strings.Repeat("😀", 19) + `"}`,
+			`{"email":"new@example.org","password":"` + passA + `","user_id":"other"}`,
+		} {
+			call("POST", path, "", body, 400)
+		}
+		credentials := `{"email":" New@Example.org ","password":" ` + rand.Text() + ` "}`
+		created := call("POST", path, "", credentials, 201)
+		if created["email"] != "new@example.org" || created["refresh_token"] == nil || created["password_hash"] != nil {
+			t.Fatal("invalid registration session")
+		}
+		if len(call("GET", year, created["access_token"].(string), "", 200)["rows"].([]any)) != 0 {
+			t.Fatal("new journal must be empty")
+		}
+		duplicate := `{"email":"new@example.org","password":"` + passB + `"}`
+		call("POST", path, "", duplicate, 409)
+		call("POST", "auth/login", "", duplicate, 401)
+		if call("POST", "auth/login", "", credentials, 200)["user_id"] != created["user_id"] {
+			t.Fatal("original account changed")
+		}
+	}
 	call("GET", year, "", "", 401)
 	call("GET", entries+"?year=0", old, "", 400)
 	rows := call("GET", year, old, "", 200)["rows"].([]any)
