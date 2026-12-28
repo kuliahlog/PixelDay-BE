@@ -93,6 +93,7 @@ Semua endpoint selain `/health` memakai awalan `/api/v1`.
 | Metode | Path | Keterangan |
 |---|---|---|
 | `GET` | `/health` | `204` jika MongoDB dapat dijangkau, selain itu `503`. |
+| `POST` | `/api/v1/auth/register` | Pendaftaran publik dengan `email` dan `password` (minimal 8 karakter, maksimal 72 byte UTF-8). `201` mengembalikan sesi seperti login; `409 email_taken` jika email sudah terdaftar. |
 | `POST` | `/api/v1/auth/login` | Email dan password; mengembalikan identitas, access token, refresh token, dan masa berlaku. |
 | `POST` | `/api/v1/auth/refresh` | Rotasi refresh token; kirim `{"refresh_token":"..."}`. Token lama langsung tidak berlaku. |
 | `POST` | `/api/v1/auth/logout` | Cabut sesi dengan bearer token dan refresh token yang cocok. |
