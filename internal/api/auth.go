@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"crypto/rand"
@@ -42,7 +42,7 @@ func (s *session) rotate() bson.M {
 	return bson.M{"access_hash": digest(s.Access), "refresh_hash": digest(s.Refresh), "expires_at": s.Expires, "refresh_until": now.Add(30 * 24 * time.Hour)}
 }
 
-func (a *api) register(w http.ResponseWriter, r *http.Request) {
+func (a *Server) register(w http.ResponseWriter, r *http.Request) {
 	var input map[string]string
 	if json.Unmarshal(readBody(w, r), &input) != nil || len(input) != 2 {
 		fail(w, 400)
@@ -74,7 +74,7 @@ func (a *api) register(w http.ResponseWriter, r *http.Request) {
 	a.startSession(w, r, u, http.StatusCreated)
 }
 
-func (a *api) login(w http.ResponseWriter, r *http.Request) {
+func (a *Server) login(w http.ResponseWriter, r *http.Request) {
 	var input map[string]string
 	if json.Unmarshal(readBody(w, r), &input) != nil || len(input) != 2 || strings.TrimSpace(input["email"]) == "" || input["password"] == "" {
 		fail(w, 400)
@@ -94,7 +94,7 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	a.startSession(w, r, u, http.StatusOK)
 }
 
-func (a *api) startSession(w http.ResponseWriter, r *http.Request, u user, status int) {
+func (a *Server) startSession(w http.ResponseWriter, r *http.Request, u user, status int) {
 	s := session{UserID: u.ID, Email: u.Email}
 	doc := s.rotate()
 	doc["user_id"], doc["email"] = u.ID, u.Email
@@ -105,7 +105,7 @@ func (a *api) startSession(w http.ResponseWriter, r *http.Request, u user, statu
 	reply(w, status, s)
 }
 
-func (a *api) refresh(w http.ResponseWriter, r *http.Request) {
+func (a *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	var input map[string]string
 	if json.Unmarshal(readBody(w, r), &input) != nil || len(input) != 1 || input["refresh_token"] == "" {
 		fail(w, 400)
@@ -131,7 +131,7 @@ func accessFilter(r *http.Request) bson.M {
 	return bson.M{"access_hash": digest(token), "expires_at": bson.M{"$gt": time.Now()}}
 }
 
-func (a *api) logout(w http.ResponseWriter, r *http.Request) {
+func (a *Server) logout(w http.ResponseWriter, r *http.Request) {
 	filter := accessFilter(r)
 	// A matching refresh credential can revoke even after access expires.
 	if r.ContentLength != 0 {

@@ -22,21 +22,30 @@ API REST PixelDay ditulis dengan Go dan menyimpan akun, sesi, serta jurnal di Mo
 
 ## Menjalankan lokal
 
-Jalankan MongoDB lokal, lalu jalankan perintah dari direktori yang berisi `go.mod`: root repo `PixelDay-BE`, atau `backend/` jika memakai repo Flutter.
+Dari direktori yang berisi `go.mod` (`backend/` di workspace Flutter), isi `MONGODB_URI` dan `MONGODB_DATABASE` di `.env` untuk MongoDB lokal atau Atlas. Jika file belum ada, salin `.env.example`. Variabel yang sudah diekspor di terminal atau diatur di Render lebih diutamakan daripada isi `.env`.
+
+`main.go` memuat konfigurasi dan menjalankan server. Package `internal/api` menangani rute, indeks MongoDB, autentikasi, jurnal, dan seed. Untuk menjalankan sekali tanpa pemantau, gunakan `go run .` atau `go run main.go`.
+
+### Pengembangan dengan Air
+
+Pasang [Air](https://github.com/air-verse/air) sekali jika belum tersedia:
 
 ```bash
-export MONGODB_URI='mongodb://127.0.0.1:27017'
-export MONGODB_DATABASE='pixelday'
-HOST=127.0.0.1 go run .
+go install github.com/air-verse/air@v1.68.0
+export PATH="$PATH:$(go env GOPATH)/bin"
 ```
 
-API berjalan pada port `8080` secara default. Periksa koneksi database:
+Dari direktori backend, jalankan `air` **sebagai pengganti** `go run .`. Tunggu log `PixelDay siap`. Biarkan terminal terbuka. Saat file Go, `go.mod`, `go.sum`, atau `.env` berubah, Air membangun ulang dan memulai ulang proses. File tes dikecualikan. Tekan `Ctrl+C` untuk berhenti.
+
+API berjalan pada port `8080` secara default. Periksa koneksi database dari terminal lain:
 
 ```bash
 curl -i http://127.0.0.1:8080/health
 ```
 
 Respons sehat adalah `204 No Content`. Server membuat indeks MongoDB saat mulai. Untuk port lain, atur `PORT`; variabel `HOST` bersifat opsional.
+
+Untuk Android Emulator, jalankan `flutter run` di root repo Flutter. Mode debug memakai `http://10.0.2.2:8080` untuk mengakses server di laptop tanpa `adb reverse`.
 
 ### Docker Compose dan HTTPS
 
@@ -62,7 +71,7 @@ Ganti `<domain>` dengan nilai `API_DOMAIN`. Caddy mengurus sertifikat TLS; volum
 | `MONGODB_URI` | Ya | URI koneksi MongoDB untuk driver Go. |
 | `MONGODB_DATABASE` | Ya | Nama database, misalnya `pixelday`. |
 | `PORT` | Tidak | Port HTTP; default `8080`, Render mengisinya otomatis. |
-| `HOST` | Tidak | Alamat bind; kosong berarti semua interface. |
+| `HOST` | Tidak | Jika kosong, gunakan `127.0.0.1` saat `.env` tersedia atau semua interface saat memakai environment server tanpa file. |
 | `DEMO_PASSWORD_A` | Saat seed | Sandi akun demo A, 12–72 byte. |
 | `DEMO_PASSWORD_B` | Saat seed | Sandi akun demo B, 12–72 byte dan harus berbeda dari A. |
 | `API_DOMAIN` | Hanya Compose | Domain yang dilayani Caddy. |

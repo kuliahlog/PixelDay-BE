@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"encoding/json"
@@ -73,7 +73,7 @@ func journalFields(raw []byte, partial bool) (bson.M, bool) {
 	return fields, true
 }
 
-func (a *api) journal(w http.ResponseWriter, r *http.Request) {
+func (a *Server) journal(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var s session
 	if err := a.sessions.FindOne(ctx, accessFilter(r)).Decode(&s); err != nil {

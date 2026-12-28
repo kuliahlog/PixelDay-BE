@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"context"
@@ -47,17 +47,17 @@ func TestHTTPWithMongo(t *testing.T) {
 	defer client.Disconnect(ctx)
 	db := client.Database("pixelday_test_" + bson.NewObjectID().Hex())
 	defer db.Drop(ctx)
-	api := newAPI(db)
+	api := New(db)
 	passA, passB := rand.Text(), rand.Text()
 	for range 2 {
-		if err := api.indexes(ctx); err != nil {
+		if err := api.EnsureIndexes(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if err := api.seed(ctx, passA, passB); err != nil {
+		if err := api.Seed(ctx, passA, passB); err != nil {
 			t.Fatal(err)
 		}
 	}
-	handler := api.routes()
+	handler := api.Handler()
 	call := func(method, path, token, body string, want int, tag ...string) map[string]any {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/"+path, strings.NewReader(body))
